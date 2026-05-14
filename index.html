@@ -232,8 +232,11 @@ async function fetchWithRetry(url, options, maxRetries = 5) {
   for (let i = 0; i < maxRetries; i++) {
     try {
       const response = await fetch(url, options);
-      if (response.ok) return await response.json();
-      if (response.status !== 429 && response.status < 500) break; 
+      const data = await response.json();
+      if (response.ok) return data;
+      if (response.status !== 429 && response.status < 500) {
+        throw new Error(data.error?.message || `Error ${response.status}`);
+      }
     } catch (e) {
       if (i === maxRetries - 1) throw e;
     }
@@ -261,20 +264,23 @@ async function fetchResults() {
   const btn = document.getElementById('refresh-btn');
   const grid = document.getElementById('results-grid');
   
+  if (btn.classList.contains('spinning')) return;
+
   btn.classList.add('spinning');
   setStatus('loading', 'Live searching PCSO web results...');
   
   grid.innerHTML = Array(6).fill('<div class="skeleton-card shimmer"></div>').join('');
   document.getElementById('sources-area').style.display = 'none';
 
-  const today = new Date().toLocaleDateString('en-PH', { 
-    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Manila'
+  const nowManila = new Date().toLocaleString('en-US', { timeZone: 'Asia/Manila' });
+  const today = new Date(nowManila).toLocaleDateString('en-PH', { 
+    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
   });
   document.getElementById('draw-date-header').textContent = today;
 
-  const systemPrompt = "You are a specialized Philippine Lotto data extractor. Your job is to search the web and return the ABSOLUTE LATEST draw results for the PCSO (Philippine Charity Sweepstakes Office). For each draw, you MUST identify the exact date it was made and the specific draw time (e.g., 2PM, 5PM, or 9PM). Focus on 6/58, 6/55, 6/49, 6/45, 6/42, Swertres (3D), and EZ2 (2D).";
+  const systemPrompt = "You are a specialized Philippine Lotto data extractor. Search the web for ABSOLUTE LATEST results for PCSO (Philippine Charity Sweepstakes Office). Provide exact date and time (2PM, 5PM, 9PM) for each draw found. Prioritize today's results, but if not yet available, provide the most recent ones.";
 
-  const userQuery = `Retrieve the PCSO lotto results for ${today}. Include the specific Draw Date and Draw Time for each result found. Return JSON array.`;
+  const userQuery = `Find the latest Philippine PCSO lotto results as of ${today}. Return a JSON array including 6/58, 6/55, 6/49, 6/45, 6/42, 6D, 4D, 3D Swertres, and 2D EZ2. Each item must have game, numbers, jackpot, winners, draw_date, and draw_time.`;
 
   const payload = {
     contents: [{ parts: [{ text: userQuery }] }],
@@ -294,8 +300,8 @@ async function fetchResults() {
                 numbers: { type: "ARRAY", items: { type: "INTEGER" } },
                 jackpot: { type: "STRING" },
                 winners: { type: "INTEGER" },
-                draw_date: { type: "STRING", description: "The specific date of the draw, e.g., 'May 14, 2026'" },
-                draw_time: { type: "STRING", description: "The time of the draw, e.g., '9PM', '2PM'" }
+                draw_date: { type: "STRING" },
+                draw_time: { type: "STRING" }
               },
               required: ["game", "numbers", "draw_date", "draw_time"]
             }
@@ -316,10 +322,12 @@ async function fetchResults() {
     );
 
     const jsonText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!jsonText) throw new Error("No data returned from search service.");
+    
     const parsed = JSON.parse(jsonText);
     const games = parsed.results || [];
     
-    // Sources list
+    // Attributions
     const attributions = data.candidates?.[0]?.groundingMetadata?.groundingAttributions || [];
     if (attributions.length > 0) {
       const list = document.getElementById('sources-list');
@@ -329,13 +337,13 @@ async function fetchResults() {
       document.getElementById('sources-area').style.display = 'block';
     }
 
-    // Render cards
-    grid.innerHTML = games.map((g, i) => `
+    // Render
+    grid.innerHTML = games.length > 0 ? games.map((g, i) => `
       <div class="result-card" style="animation-delay: ${i * 0.05}s">
         <div class="card-header">
           <div class="game-name">${g.game}</div>
           <div class="game-badge ${g.game.includes('/') ? 'badge-lotto' : 'badge-other'}">
-            ${g.draw_time}
+            ${g.draw_time || 'DAILY'}
           </div>
         </div>
         <div class="card-body">
@@ -356,27 +364,27 @@ async function fetchResults() {
           </div>
         </div>
       </div>
-    `).join('');
+    `).join('') : '<div style="grid-column: 1/-1; text-align: center; padding: 3rem; color: var(--gray);">No recent draws found for this query.</div>';
 
     updateTicker(games);
     
-    const now = new Date().toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' });
-    document.getElementById('last-updated').textContent = `Verified at ${now} PHT`;
+    const updateTime = new Date().toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' });
+    document.getElementById('last-updated').textContent = `Verified at ${updateTime} PHT`;
     setStatus('ok', `Synced ${games.length} results`);
 
   } catch (err) {
-    console.error(err);
+    console.error('API Error:', err);
     setStatus('error', 'Update failed. Check connection.');
     grid.innerHTML = `<div style="grid-column: 1/-1; text-align: center; padding: 3rem; color: var(--red); opacity: 0.8;">
-      <p style="font-weight: 600;">Unable to reach search engine.</p>
+      <p style="font-weight: 600;">Service Temporarily Unavailable</p>
       <p style="font-size: 0.8rem; margin-top: 10px;">${err.message}</p>
+      <button onclick="fetchResults()" style="margin-top: 1.5rem; background: var(--red); border: none; color: white; padding: 8px 16px; border-radius: 4px; cursor: pointer;">Retry Connection</button>
     </div>`;
   } finally {
     btn.classList.remove('spinning');
   }
 }
 
-// Auto-run on start
 window.onload = fetchResults;
 </script>
 </body>
