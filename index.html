@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PCSO Lotto Results — Live Web Updates</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --red: #C0392B;
+    --red-dark: #922B21;
+    --red-light: #FADBD8;
+    --gold: #F4C430;
+    --gold-dark: #B8860B;
+    --navy: #0D1B2A;
+    --navy-mid: #1B2E42;
+    --navy-light: #243447;
+    --white: #FDFCFA;
+    --gray: #7F8C8D;
+    --gray-light: #ECF0F1;
+    --green: #1A7A4A;
+    --green-light: #D5F5E3;
+    --radius: 12px;
+    --radius-sm: 6px;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--navy);
+    color: var(--white);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  header {
+    background: linear-gradient(135deg, #0D1B2A 0%, #1B0A0A 60%, #2C0E0E 100%);
+    border-bottom: 2px solid var(--red);
+    padding: 0 2rem;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .header-inner {
+    max-width: 1100px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.2rem 0;
+    gap: 1rem;
+  }
+
+  .logo-area {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .logo-badge {
+    background: var(--red);
+    border-radius: 10px;
+    width: 52px; height: 52px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 4px 16px rgba(192,57,43,0.4);
+  }
+
+  .logo-text h1 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 2rem;
+    letter-spacing: 2px;
+    line-height: 1;
+    color: var(--white);
+  }
+
+  .header-right { text-align: right; }
+  #draw-date-header { font-family: 'DM Mono', monospace; font-size: 0.85rem; color: var(--gold); }
+  #last-updated { font-size: 0.7rem; color: rgba(255,255,255,0.4); margin-top: 4px; }
+
+  .ticker-bar { background: var(--red); padding: 0.4rem 0; overflow: hidden; white-space: nowrap; }
+  .ticker-content { display: inline-block; animation: scroll-left 30s linear infinite; font-family: 'DM Mono', monospace; font-size: 0.75rem; color: white; padding-left: 100%; }
+  @keyframes scroll-left { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+
+  main { max-width: 1100px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+
+  .status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-bottom: 2rem;
+    padding: 1rem 1.5rem;
+    background: var(--navy-mid);
+    border-radius: var(--radius);
+    border: 1px solid rgba(255,255,255,0.07);
+  }
+
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #2ECC71; animation: pulse 2s infinite; }
+  .dot.loading { background: var(--gold); }
+  .dot.error { background: var(--red); animation: none; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  .refresh-btn {
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.2);
+    color: var(--white);
+    padding: 0.4rem 1rem;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.2s;
+  }
+  .refresh-btn:hover { background: rgba(255,255,255,0.05); }
+  .refresh-btn.spinning svg { animation: spin 1s linear infinite; }
+  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+  #results-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.25rem; }
+
+  .result-card {
+    background: var(--navy-mid);
+    border-radius: var(--radius);
+    border: 1px solid rgba(255,255,255,0.07);
+    overflow: hidden;
+    animation: card-in 0.4s ease both;
+    display: flex;
+    flex-direction: column;
+  }
+  @keyframes card-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+  .card-header { background: var(--navy-light); padding: 0.9rem 1.2rem; display: flex; align-items: center; justify-content: space-between; }
+  .game-name { font-family: 'Bebas Neue', sans-serif; font-size: 1.3rem; letter-spacing: 2px; }
+  .game-badge { font-family: 'DM Mono', monospace; font-size: 0.65rem; padding: 3px 8px; border-radius: 20px; text-transform: uppercase; }
+  .badge-lotto { background: rgba(192,57,43,0.25); color: #E8A09A; }
+  .badge-other { background: rgba(26,122,74,0.25); color: #82E0AA; }
+
+  .card-body { padding: 1.2rem; flex-grow: 1; }
+  .draw-timestamp { font-size: 0.75rem; color: var(--gold); margin-bottom: 8px; display: flex; align-items: center; gap: 4px; }
+  .balls-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; min-height: 40px; }
+  .ball {
+    width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-family: 'DM Mono', monospace; background: white; color: var(--navy); font-weight: bold; font-size: 0.9rem;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+  }
+  .ball-special { background: var(--red); color: white; }
+
+  .jackpot-row { margin-top: 15px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.05); display: flex; justify-content: space-between; align-items: center; }
+  .jackpot-amount { color: var(--gold); font-family: 'Bebas Neue', sans-serif; font-size: 1.4rem; }
+  .winners-count { font-size: 0.75rem; color: var(--gray); }
+
+  .skeleton-card { background: var(--navy-mid); height: 200px; border-radius: var(--radius); opacity: 0.5; }
+  .shimmer { background: linear-gradient(90deg, transparent, rgba(255,255,255,0.05), transparent); background-size: 200% 100%; animation: shimmer 1.5s infinite; }
+  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+  .sources-panel {
+    margin-top: 2rem;
+    padding: 1rem;
+    background: rgba(0,0,0,0.2);
+    border-radius: var(--radius);
+    font-size: 0.8rem;
+  }
+  .sources-list { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+  .source-tag { background: var(--navy-light); padding: 4px 10px; border-radius: 4px; color: var(--gold); text-decoration: none; border: 1px solid rgba(244,196,48,0.2); transition: all 0.2s; }
+  .source-tag:hover { background: var(--gold); color: var(--navy); }
+
+  footer { text-align: center; padding: 3rem 1rem; color: var(--gray); font-size: 0.8rem; }
+</style>
+</head>
+<body>
+
+<div class="ticker-bar">
+  <span class="ticker-content" id="ticker-text">Searching for the latest live PCSO results...</span>
+</div>
+
+<header>
+  <div class="header-inner">
+    <div class="logo-area">
+      <div class="logo-badge">
+        <svg viewBox="0 0 24 24" fill="white" width="30" height="30"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg>
+      </div>
+      <div class="logo-text">
+        <h1>PCSO LIVE</h1>
+        <p style="font-size: 0.6rem; letter-spacing: 2px; color: rgba(255,255,255,0.5);">INSTANT WEB VERIFICATION</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <div id="draw-date-header">Loading...</div>
+      <div id="last-updated">Ready to sync</div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="status-bar">
+    <div class="status-indicator">
+      <div class="dot" id="status-dot"></div>
+      <span id="status-text">System Idle</span>
+    </div>
+    <button class="refresh-btn" id="refresh-btn" onclick="fetchResults()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
+      &nbsp;Check for Updates
+    </button>
+  </div>
+
+  <div id="results-area">
+    <div id="results-grid"></div>
+  </div>
+
+  <div id="sources-area" class="sources-panel" style="display:none">
+    <div style="font-weight: 600; color: rgba(255,255,255,0.5); text-transform: uppercase; font-size: 0.65rem; letter-spacing: 1px;">Live Data Sources</div>
+    <div class="sources-list" id="sources-list"></div>
+  </div>
+</main>
+
+<footer>
+  <p>© Live PCSO Tracker. Real-time grounding powered by Google Search.</p>
+  <p>Times shown in Philippine Standard Time (PHT). Always verify with official PCSO channels.</p>
+</footer>
+
+<script>
+const apiKey = ""; // Provided by environment
+const MODEL_NAME = "gemini-2.5-flash-preview-09-2025";
+
+async function fetchWithRetry(url, options, maxRetries = 5) {
+  for (let i = 0; i < maxRetries; i++) {
+    try {
+      const response = await fetch(url, options);
+      if (response.ok) return await response.json();
+      if (response.status !== 429 && response.status < 500) break; 
+    } catch (e) {
+      if (i === maxRetries - 1) throw e;
+    }
+    const delay = Math.pow(2, i) * 1000;
+    await new Promise(resolve => setTimeout(resolve, delay));
+  }
+  throw new Error("Connection failed after multiple retries.");
+}
+
+function setStatus(type, text) {
+  const dot = document.getElementById('status-dot');
+  const statusText = document.getElementById('status-text');
+  dot.className = 'dot ' + (type === 'ok' ? '' : type);
+  statusText.textContent = text;
+}
+
+function updateTicker(games) {
+  const valid = games.filter(g => g.numbers && g.numbers.length > 0);
+  if (valid.length === 0) return;
+  const text = valid.map(g => `${g.game}: ${g.numbers.join('-')}`).join(' | ');
+  document.getElementById('ticker-text').textContent = "🍀 LIVE: " + text + " | PINAS LOTTO UPDATES";
+}
+
+async function fetchResults() {
+  const btn = document.getElementById('refresh-btn');
+  const grid = document.getElementById('results-grid');
+  
+  btn.classList.add('spinning');
+  setStatus('loading', 'Live searching PCSO web results...');
+  
+  grid.innerHTML = Array(6).fill('<div class="skeleton-card shimmer"></div>').join('');
+  document.getElementById('sources-area').style.display = 'none';
+
+  const today = new Date().toLocaleDateString('en-PH', { 
+    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Manila'
+  });
+  document.getElementById('draw-date-header').textContent = today;
+
+  const systemPrompt = "You are a specialized Philippine Lotto data extractor. Your job is to search the web and return the ABSOLUTE LATEST draw results for the PCSO (Philippine Charity Sweepstakes Office). For each draw, you MUST identify the exact date it was made and the specific draw time (e.g., 2PM, 5PM, or 9PM). Focus on 6/58, 6/55, 6/49, 6/45, 6/42, Swertres (3D), and EZ2 (2D).";
+
+  const userQuery = `Retrieve the PCSO lotto results for ${today}. Include the specific Draw Date and Draw Time for each result found. Return JSON array.`;
+
+  const payload = {
+    contents: [{ parts: [{ text: userQuery }] }],
+    systemInstruction: { parts: [{ text: systemPrompt }] },
+    tools: [{ "google_search": {} }],
+    generationConfig: {
+      responseMimeType: "application/json",
+      responseSchema: {
+        type: "OBJECT",
+        properties: {
+          results: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                game: { type: "STRING" },
+                numbers: { type: "ARRAY", items: { type: "INTEGER" } },
+                jackpot: { type: "STRING" },
+                winners: { type: "INTEGER" },
+                draw_date: { type: "STRING", description: "The specific date of the draw, e.g., 'May 14, 2026'" },
+                draw_time: { type: "STRING", description: "The time of the draw, e.g., '9PM', '2PM'" }
+              },
+              required: ["game", "numbers", "draw_date", "draw_time"]
+            }
+          }
+        }
+      }
+    }
+  };
+
+  try {
+    const data = await fetchWithRetry(
+      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }
+    );
+
+    const jsonText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const parsed = JSON.parse(jsonText);
+    const games = parsed.results || [];
+    
+    // Sources list
+    const attributions = data.candidates?.[0]?.groundingMetadata?.groundingAttributions || [];
+    if (attributions.length > 0) {
+      const list = document.getElementById('sources-list');
+      list.innerHTML = attributions.map(s => 
+        `<a href="${s.web?.uri}" target="_blank" class="source-tag">${s.web?.title || 'External Source'}</a>`
+      ).join('');
+      document.getElementById('sources-area').style.display = 'block';
+    }
+
+    // Render cards
+    grid.innerHTML = games.map((g, i) => `
+      <div class="result-card" style="animation-delay: ${i * 0.05}s">
+        <div class="card-header">
+          <div class="game-name">${g.game}</div>
+          <div class="game-badge ${g.game.includes('/') ? 'badge-lotto' : 'badge-other'}">
+            ${g.draw_time}
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="draw-timestamp">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+            ${g.draw_date} — ${g.draw_time}
+          </div>
+          <div class="balls-row">
+            ${g.numbers.map((n, idx) => `
+              <div class="ball ${idx === g.numbers.length - 1 && g.numbers.length > 3 ? 'ball-special' : ''}">
+                ${n < 10 ? '0'+n : n}
+              </div>
+            `).join('')}
+          </div>
+          <div class="jackpot-row">
+            <div class="jackpot-amount">${g.jackpot || 'P 0.00'}</div>
+            <div class="winners-count">${g.winners !== undefined ? g.winners + ' win' + (g.winners === 1 ? '' : 's') : 'Pending'}</div>
+          </div>
+        </div>
+      </div>
+    `).join('');
+
+    updateTicker(games);
+    
+    const now = new Date().toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' });
+    document.getElementById('last-updated').textContent = `Verified at ${now} PHT`;
+    setStatus('ok', `Synced ${games.length} results`);
+
+  } catch (err) {
+    console.error(err);
+    setStatus('error', 'Update failed. Check connection.');
+    grid.innerHTML = `<div style="grid-column: 1/-1; text-align: center; padding: 3rem; color: var(--red); opacity: 0.8;">
+      <p style="font-weight: 600;">Unable to reach search engine.</p>
+      <p style="font-size: 0.8rem; margin-top: 10px;">${err.message}</p>
+    </div>`;
+  } finally {
+    btn.classList.remove('spinning');
+  }
+}
+
+// Auto-run on start
+window.onload = fetchResults;
+</script>
+</body>
+</html>
